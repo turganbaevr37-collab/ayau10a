@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Том мен Джерри: 3D және AR Әлемі</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Rubik -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Rubik:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Three.js r128 & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #fffbeb;
+        }
+        .font-display {
+            font-family: 'Rubik', sans-serif;
+        }
+        /* Rear Camera Video Feed for Universal AR */
+        #ar-video-feed {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+            display: none;
+        }
+        /* Main 3D Canvas Container */
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            touch-action: none;
+        }
+        /* HUD Overlay Layer */
+        #ui-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .interactive {
+            pointer-events: auto;
+        }
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #f59e0b;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 2px 6px rgba(245, 158, 11, 0.45);
+            border: 2px solid #ffffff;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #e2e8f0;
+            border-radius: 999px;
+        }
+        @keyframes pulseRing {
+            0% { transform: scale(0.95); opacity: 0.9; }
+            50% { transform: scale(1.06); opacity: 0.5; }
+            100% { transform: scale(0.95); opacity: 0.9; }
+        }
+        .ar-badge-pulse {
+            animation: pulseRing 2s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-amber-50/60 text-slate-900">
+
+    <!-- Live Rear Camera Feed for Universal Fallback AR -->
+    <video id="ar-video-feed" autoplay playsinline muted></video>
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Floating Toast Notification -->
+    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 opacity-0 pointer-events-none transform -translate-y-4">
+        <div class="bg-slate-900/90 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-xl text-sm font-medium flex items-center gap-2 border border-white/10">
+            <span id="toast-icon">🧀</span>
+            <span id="toast-text">Хабарлама</span>
+        </div>
+    </div>
+
+    <!-- Main UI Overlay -->
+    <div id="ui-layer" class="p-3 sm:p-5">
+        
+        <!-- Top Bar: Brand Header + Controls + AR Launch -->
+        <header class="flex items-start justify-between gap-2.5 w-full max-w-6xl mx-auto">
+            <!-- Brand & Active Character Pill -->
+            <div class="interactive bg-white/90 backdrop-blur-md border border-amber-200/80 shadow-sm rounded-3xl px-3.5 py-2.5 sm:px-5 sm:py-3 flex items-center gap-3 max-w-[62%] sm:max-w-md">
+                <div id="header-badge" class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-slate-600 text-white flex items-center justify-center text-xl shadow-md shrink-0">
+                    🐱
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">Том мен Джерри: 3D және AR Әлемі</span>
+                    </div>
+                    <h1 id="char-title" class="font-display font-bold text-base sm:text-lg text-slate-900 truncate mt-0.5">Том (Мысық)</h1>
+                    <p id="char-desc" class="text-xs text-slate-500 truncate hidden sm:block">Джерриді қууға әрқашан дайын айлакер мысық</p>
+                </div>
+            </div>
+
+            <!-- Right Controls -->
+            <div class="interactive flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+                <!-- Auto-Rotate Toggle -->
+                <button id="btn-autorotate" onclick="toggleAutoRotate()" title="Авто-айналу" class="bg-white/90 hover:bg-white backdrop-blur-md border border-slate-200/80 text-slate-700 p-2.5 sm:p-3 rounded-2xl shadow-sm transition active:scale-95 flex items-center gap-1 text-xs font-semibold">
+                    <span id="rotate-icon" class="text-base">🔄</span>
+                    <span class="hidden lg:inline">Айналу</span>
+                </button>
+
+                <!-- Reset View Button -->
+                <button onclick="resetCameraView()" title="Көріністі қалпына келтіру" class="bg-white/90 hover:bg-white backdrop-blur-md border border-slate-200/80 text-slate-700 p-2.5 sm:p-3 rounded-2xl shadow-sm transition active:scale-95 text-xs font-semibold hidden sm:flex items-center gap-1">
+                    <span class="text-base">🎯</span>
+                </button>
+
+                <!-- Sound Toggle Button -->
+                <button id="btn-sound" onclick="toggleSound()" title="Дыбыс: Қосулы / Өшірулі" class="bg-white/90 hover:bg-white backdrop-blur-md border border-slate-200/80 text-slate-700 px-3 py-2.5 sm:py-3 rounded-2xl shadow-sm transition active:scale-95 flex items-center gap-1.5 text-xs font-semibold">
+                    <span id="sound-icon" class="text-base">🔊</span>
+                    <span id="sound-label" class="hidden md:inline">Дыбыс: Қосулы</span>
+                </button>
+
+                <!-- Primary WebAR Launch Button -->
+                <button id="btn-ar-toggle" onclick="toggleARMode()" class="bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-bold px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl shadow-lg shadow-orange-500/25 transition active:scale-95 flex items-center gap-2 text-xs sm:text-sm">
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9V6a2 2 0 012-2h3M15 4h3a2 2 0 012 2v3M21 15v3a2 2 0 01-2 2h-3M9 20H6a2 2 0 01-2-2v-3" />
+                        <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    <span id="ar-btn-text">AR Камера</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- AR Mode Instruction Banner -->
+        <div id="ar-guide-banner" class="hidden interactive mx-auto my-2 bg-white/95 backdrop-blur-md border border-amber-300 shadow-lg rounded-2xl px-4 py-2.5 max-w-md text-center">
+            <div class="flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold text-slate-800">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 ar-badge-pulse"></span>
+                <span id="ar-guide-text">Саусақпен кейіпкерді жылжытыңыз немесе үлкейтіңіз</span>
+            </div>
+            <div class="mt-2 flex items-center justify-center gap-2">
+                <button onclick="resetARPosition()" class="text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-3 py-1.5 rounded-xl transition">
+                    🎯 Ортаға әкелу
+                </button>
+                <button id="btn-webxr-place" onclick="placeAtReticle()" class="hidden text-xs bg-orange-600 hover:bg-orange-700 text-white font-bold px-3 py-1.5 rounded-xl transition">
+                    📍 Бетке қою
+                </button>
+            </div>
+        </div>
+
+        <!-- Bottom Control Panel: Cartoon Animations, Scale Slider & Character Cards -->
+        <footer class="w-full max-w-5xl mx-auto flex flex-col gap-2.5">
+            
+            <!-- Animation Actions & Scale Bar -->
+            <div class="interactive bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-sm rounded-3xl p-2.5 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+                
+                <!-- 4 Cartoon Animation Buttons -->
+                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <button onclick="triggerAction('run')" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm px-3 sm:px-4 py-2.5 rounded-2xl shadow-sm transition active:scale-95 flex items-center gap-1.5">
+                        <span>💨</span>
+                        <span>Қуалау / Жүгіру</span>
+                    </button>
+                    <button onclick="triggerAction('jump')" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold text-xs sm:text-sm px-3 sm:px-4 py-2.5 rounded-2xl shadow-sm transition active:scale-95 flex items-center gap-1.5">
+                        <span>🦘</span>
+                        <span>Секіру</span>
+                    </button>
+                    <button onclick="triggerAction('dance')" class="bg-pink-500 hover:bg-pink-600 text-white font-bold text-xs sm:text-sm px-3 sm:px-4 py-2.5 rounded-2xl shadow-sm transition active:scale-95 flex items-center gap-1.5">
+                        <span>🎶</span>
+                        <span>Күлкілі би</span>
+                    </button>
+                    <button onclick="triggerAction('gag')" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm px-3 sm:px-4 py-2.5 rounded-2xl shadow-sm transition active:scale-95 flex items-center gap-1.5">
+                        <span>💥</span>
+                        <span>Әрекет / Қулық</span>
+                    </button>
+                </div>
+
+                <!-- Scale Slider Control -->
+                <div class="flex items-center gap-2 flex-1 min-w-[140px] max-w-[210px] bg-slate-100/90 px-3 py-2 rounded-2xl">
+                    <span class="text-xs font-bold text-slate-600">🔍 Өлшемі</span>
+                    <input id="scale-slider" type="range" min="0.5" max="1.8" step="0.05" value="1.0" oninput="updateModelScale(this.value)" class="w-full">
+                    <span id="scale-value" class="text-xs font-extrabold text-amber-600 w-9 text-right">1.0x</span>
+                </div>
+            </div>
+
+            <!-- 4 Character / Scene Selector Cards -->
+            <div class="interactive grid grid-cols-4 gap-2 sm:gap-3">
+                <!-- Card 0: Tom -->
+                <button onclick="selectCharacter(0)" id="card-0" class="char-card bg-white border-2 border-amber-500 shadow-md rounded-2xl p-2 sm:p-3 flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left transition active:scale-95">
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center text-xl shrink-0">🐱</div>
+                    <div class="min-w-0 w-full">
+                        <div class="font-display font-bold text-xs sm:text-sm text-slate-900 truncate">Том</div>
+                        <div class="text-[10px] sm:text-xs text-slate-500 truncate hidden sm:block">Көкшіл-сұр мысық</div>
+                    </div>
+                </button>
+
+                <!-- Card 1: Jerry -->
+                <button onclick="selectCharacter(1)" id="card-1" class="char-card bg-white/90 hover:bg-white border-2 border-transparent shadow-sm rounded-2xl p-2 sm:p-3 flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left transition active:scale-95">
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0">🐭</div>
+                    <div class="min-w-0 w-full">
+                        <div class="font-display font-bold text-xs sm:text-sm text-slate-900 truncate">Джерри</div>
+                        <div class="text-[10px] sm:text-xs text-slate-500 truncate hidden sm:block">Ірімшік ұстаған тышқан</div>
+                    </div>
+                </button>
+
+                <!-- Card 2: Spike -->
+                <button onclick="selectCharacter(2)" id="card-2" class="char-card bg-white/90 hover:bg-white border-2 border-transparent shadow-sm rounded-2xl p-2 sm:p-3 flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left transition active:scale-95">
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-stone-200 text-stone-700 flex items-center justify-center text-xl shrink-0">🐶</div>
+                    <div class="min-w-0 w-full">
+                        <div class="font-display font-bold text-xs sm:text-sm text-slate-900 truncate">Спайк</div>
+                        <div class="text-[10px] sm:text-xs text-slate-500 truncate hidden sm:block">Күшті бульдог</div>
+                    </div>
+                </button>
+
+                <!-- Card 3: Chase Scene Diorama -->
+                <button onclick="selectCharacter(3)" id="card-3" class="char-card bg-white/90 hover:bg-white border-2 border-transparent shadow-sm rounded-2xl p-2 sm:p-3 flex flex-col sm:flex-row items-center gap-2 text-center sm:text-left transition active:scale-95">
+                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-xl shrink-0">🧀</div>
+                    <div class="min-w-0 w-full">
+                        <div class="font-display font-bold text-xs sm:text-sm text-slate-900 truncate">Қуғын-сүргін</div>
+                        <div class="text-[10px] sm:text-xs text-slate-500 truncate hidden sm:block">Классикалық сцена</div>
+                    </div>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. PROCEDURAL CARTOON SOUND ENGINE (Web Audio API - Zero External Files)
+         * ============================================================================
+         */
+        let audioCtx = null;
+        let soundEnabled = true;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playCartoonSound(type) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                const now = audioCtx.currentTime;
+
+                if (type === 'select') {
+                    // Classic cartoon woodblock/pop
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(380, now);
+                    osc.frequency.exponentialRampToValueAtTime(760, now + 0.12);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.14);
+                } else if (type === 'jump') {
+                    // Slide whistle upward sweep
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(260, now);
+                    osc.frequency.exponentialRampToValueAtTime(1150, now + 0.35);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.38);
+                } else if (type === 'run') {
+                    // Xylophone scurrying feet notes
+                    const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5];
+                    notes.forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'triangle';
+                        o.frequency.setValueAtTime(freq, now + i * 0.055);
+                        g.gain.setValueAtTime(0.16, now + i * 0.055);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.08);
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.start(now + i * 0.055);
+                        o.stop(now + i * 0.055 + 0.08);
+                    });
+                } else if (type === 'dance') {
+                    // Playful cartoon jazz/marimba riff
+                    const melody = [440, 554.37, 659.25, 880, 659.25, 880];
+                    melody.forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'sine';
+                        o.frequency.setValueAtTime(freq, now + i * 0.09);
+                        g.gain.setValueAtTime(0.17, now + i * 0.09);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.14);
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.start(now + i * 0.09);
+                        o.stop(now + i * 0.09 + 0.14);
+                    });
+                } else if (type === 'gag') {
+                    // Comical spring boing + honk/squeak
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(160, now);
+                    osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
+                    osc.frequency.exponentialRampToValueAtTime(190, now + 0.28);
+                    osc.frequency.exponentialRampToValueAtTime(640, now + 0.42);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.45);
+                } else if (type === 'ar') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.2);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.22);
+                }
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            document.getElementById('sound-label').textContent = soundEnabled ? 'Дыбыс: Қосулы' : 'Дыбыс: Өшірулі';
+            showToast(soundEnabled ? '🔊' : '🔇', soundEnabled ? 'Дыбыс қосылды' : 'Дыбыс өшірілді');
+            if (soundEnabled) playCartoonSound('select');
+        }
+
+        /**
+         * ============================================================================
+         * 2. TOAST NOTIFICATION SYSTEM
+         * ============================================================================
+         */
+        let toastTimeout = null;
+        function showToast(icon, message) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-icon').textContent = icon;
+            document.getElementById('toast-text').textContent = message;
+            box.classList.remove('opacity-0', '-translate-y-4');
+            box.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                box.classList.remove('opacity-100', 'translate-y-0');
+                box.classList.add('opacity-0', '-translate-y-4');
+            }, 2500);
+        }
+
+        /**
+         * ============================================================================
+         * 3. THREE.JS STUDIO SCENE & CHARACTER METADATA
+         * ============================================================================
+         */
+        const CHARACTERS = [
+            {
+                id: 0,
+                name: 'Том (Мысық)',
+                desc: 'Джерриді қууға әрқашан дайын айлакер мысық',
+                badge: '🐱',
+                badgeBg: 'bg-slate-600'
+            },
+            {
+                id: 1,
+                name: 'Джерри (Тышқан)',
+                desc: 'Ақылды, шапшаң және ірімшікті жақсы көретін тышқан',
+                badge: '🐭',
+                badgeBg: 'bg-amber-600'
+            },
+            {
+                id: 2,
+                name: 'Спайк (Бульдог)',
+                desc: 'Ауланы күзететін қатал, бірақ әділ алып бульдог',
+                badge: '🐶',
+                badgeBg: 'bg-stone-600'
+            },
+            {
+                id: 3,
+                name: 'Қуғын-сүргін сценасы',
+                desc: 'Тышқан іні, ірімшік, қақпан және мультфильм балғасы',
+                badge: '🧀',
+                badgeBg: 'bg-orange-500'
+            }
+        ];
+
+        let scene, camera, renderer, controls;
+        let studioGroup, characterContainer, currentModelObj;
+        let studioFloor, contactShadow;
+        let currentCharacterIndex = 0;
+        let modelBaseScale = 1.0;
+
+        // Animation State
+        let activeAction = 'idle'; // 'idle', 'run', 'jump', 'dance', 'gag'
+        let actionTimer = 0;
+        const clock = new THREE.Clock();
+
+        // AR State
+        let isARMode = false;
+        let arType = 'none'; // 'none', 'webxr', 'camera-fallback'
+        let xrSession = null;
+        let xrHitTestSource = null;
+        let xrHitTestSourceRequested = false;
+        let xrReticle = null;
+
+        // Touch drag / pinch state for Camera Fallback AR
+        let isDraggingAR = false;
+        let prevTouchX = 0, prevTouchY = 0;
+        let initialPinchDist = 0;
+        let initialPinchScale = 1.0;
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene with warm pastel studio backdrop
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xfffbeb);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 100);
+            camera.position.set(0, 1.45, 3.9);
+
+            // Renderer (alpha: true allows live camera video behind canvas in AR)
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.xr.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls for 3D Studio Inspection
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.target.set(0, 0.9, 0);
+            controls.minDistance = 1.4;
+            controls.maxDistance = 8.0;
+            controls.maxPolarAngle = Math.PI / 2 + 0.08;
+
+            // Classic Bright Cartoon Studio Lighting
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0xfef3c7, 0.95);
+            hemiLight.position.set(0, 10, 0);
+            scene.add(hemiLight);
+
+            const keyLight = new THREE.DirectionalLight(0xffffff, 1.05);
+            keyLight.position.set(3.5, 6.5, 4.5);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 1024;
+            keyLight.shadow.mapSize.height = 1024;
+            keyLight.shadow.camera.near = 0.5;
+            keyLight.shadow.camera.far = 16;
+            keyLight.shadow.bias = -0.001;
+            scene.add(keyLight);
+
+            const fillLight = new THREE.DirectionalLight(0xfde68a, 0.45);
+            fillLight.position.set(-4, 3, -3);
+            scene.add(fillLight);
+
+            // Studio Floor Pedestal Group (Hidden during AR)
+            studioGroup = new THREE.Group();
+            scene.add(studioGroup);
+
+            const pedestalGeo = new THREE.CylinderGeometry(1.45, 1.55, 0.08, 48);
+            const pedestalMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.4,
+                metalness: 0.04
+            });
+            studioFloor = new THREE.Mesh(pedestalGeo, pedestalMat);
+            studioFloor.position.y = -0.04;
+            studioFloor.receiveShadow = true;
+            studioGroup.add(studioFloor);
+
+            const ringGeo = new THREE.RingGeometry(1.46, 1.52, 48);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, side: THREE.DoubleSide });
+            const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+            ringMesh.rotation.x = -Math.PI / 2;
+            ringMesh.position.y = 0.002;
+            studioGroup.add(ringMesh);
+
+            // Soft Ground Contact Shadow (Persists in both Studio and AR!)
+            const shadowCanvas = document.createElement('canvas');
+            shadowCanvas.width = 128;
+            shadowCanvas.height = 128;
+            const sCtx = shadowCanvas.getContext('2d');
+            const grad = sCtx.createRadialGradient(64, 64, 8, 64, 64, 60);
+            grad.addColorStop(0, 'rgba(15, 23, 42, 0.34)');
+            grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, 128, 128);
+            const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+
+            contactShadow = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.85, 1.85),
+                new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+            );
+            contactShadow.rotation.x = -Math.PI / 2;
+            contactShadow.position.y = 0.004;
+
+            // Character Root Container
+            characterContainer = new THREE.Group();
+            characterContainer.add(contactShadow);
+            scene.add(characterContainer);
+
+            // WebXR Reticle Ring for Real Surface Hit-Testing
+            const retGeo = new THREE.RingGeometry(0.14, 0.19, 32).rotateX(-Math.PI / 2);
+            const retMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+            xrReticle = new THREE.Mesh(retGeo, retMat);
+            xrReticle.matrixAutoUpdate = false;
+            xrReticle.visible = false;
+            scene.add(xrReticle);
+
+            // Load Tom by default
+            selectCharacter(0, true);
+
+            // Touch & Mouse Gestures for Camera Fallback AR
+            setupFallbackARGestures(renderer.domElement);
+
+            window.addEventListener('resize', onWindowResize);
+            renderer.setAnimationLoop(renderLoop);
+        }
+
+        /**
+         * ============================================================================
+         * 4. MATERIAL FACTORY (Vibrant Classic Cartoon Shading)
+         * ============================================================================
+         */
+        function mat(colorHex, roughness = 0.42, metalness = 0.05) {
+            return new THREE.MeshStandardMaterial({
+                color: colorHex,
+                roughness: roughness,
+                metalness: metalness
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 5. DETAILED PROCEDURAL 3D TOM & JERRY CHARACTERS & SCENE
+         * ============================================================================
+         */
+
+        // --- CHARACTER 0: ТОМ (Tom Cat - Bluish-grey cat, white paws/muzzle/chest/tail-tip, yellow-green eyes) ---
+        function buildTomCat() {
+            const root = new THREE.Group();
+            const parts = {};
+
+            const tomGrey = mat(0x64748b, 0.45);
+            const tomLightGrey = mat(0x94a3b8, 0.45);
+            const whiteMat = mat(0xffffff, 0.35);
+            const pinkMat = mat(0xf472b6, 0.4);
+            const eyeYellowGreen = mat(0xd9f99d, 0.25);
+            const blackMat = mat(0x0f172a, 0.2);
+
+            // Main Body Group (Standing on two legs in mischievous chase-ready pose)
+            const bodyGroup = new THREE.Group();
+            bodyGroup.position.y = 0.72;
+            root.add(bodyGroup);
+            parts.body = bodyGroup;
+
+            // Torso (Pear-shaped cartoon feline torso)
+            const torso = new THREE.Mesh(new THREE.SphereGeometry(0.35, 32, 32), tomGrey);
+            torso.scale.set(0.95, 1.35, 0.85);
+            torso.castShadow = true;
+            bodyGroup.add(torso);
+
+            // White Chest & Belly Patch
+            const chestPatch = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 24), whiteMat);
+            chestPatch.scale.set(0.85, 1.32, 0.6);
+            chestPatch.position.set(0, -0.02, 0.16);
+            bodyGroup.add(chestPatch);
+
+            // Legs & White Paws
+            const legGeo = new THREE.CylinderGeometry(0.085, 0.075, 0.44, 16);
+            const pawGeo = new THREE.SphereGeometry(0.12, 20, 20);
+
+            const leftLeg = new THREE.Group();
+            leftLeg.position.set(-0.16, -0.36, 0.02);
+            bodyGroup.add(leftLeg);
+            parts.leftLeg = leftLeg;
+
+            const lLegMesh = new THREE.Mesh(legGeo, tomGrey);
+            lLegMesh.position.y = -0.16;
+            leftLeg.add(lLegMesh);
+
+            const lPaw = new THREE.Mesh(pawGeo, whiteMat);
+            lPaw.scale.set(1.0, 0.65, 1.45);
+            lPaw.position.set(0, -0.34, 0.06);
+            lPaw.castShadow = true;
+            leftLeg.add(lPaw);
+
+            const rightLeg = new THREE.Group();
+            rightLeg.position.set(0.16, -0.36, -0.02);
+            bodyGroup.add(rightLeg);
+            parts.rightLeg = rightLeg;
+
+            const rLegMesh = new THREE.Mesh(legGeo, tomGrey);
+            rLegMesh.position.y = -0.16;
+            rightLeg.add(rLegMesh);
+
+            const rPaw = new THREE.Mesh(pawGeo, whiteMat);
+            rPaw.scale.set(1.0, 0.65, 1.45);
+            rPaw.position.set(0, -0.34, 0.06);
+            rPaw.castShadow = true;
+            rightLeg.add(rPaw);
+
+            // Long Expressive Tail with White Tip
+            const tailGroup = new THREE.Group();
+            tailGroup.position.set(0, -0.32, -0.26);
+            bodyGroup.add(tailGroup);
+            parts.tail = tailGroup;
+
+            const tailBase = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.055, 0.58, 16), tomGrey);
+            tailBase.rotation.x = -Math.PI / 2.6;
+            tailBase.position.set(0, 0.16, -0.24);
+            tailGroup.add(tailBase);
+
+            const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 16), whiteMat);
+            tailTip.scale.set(0.9, 1.6, 0.9);
+            tailTip.rotation.x = -Math.PI / 2.6;
+            tailTip.position.set(0, 0.36, -0.5);
+            tailGroup.add(tailTip);
+
+            // Tom's Head Group
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 0.66, 0.04);
+            bodyGroup.add(headGroup);
+            parts.head = headGroup;
+
+            // Main Cranium
+            const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 32), tomGrey);
+            cranium.scale.set(1.06, 0.98, 0.96);
+            cranium.castShadow = true;
+            headGroup.add(cranium);
+
+            // Fluff Cheek Tufts
+            const cheekGeo = new THREE.ConeGeometry(0.11, 0.22, 12);
+            const lCheekTuft = new THREE.Mesh(cheekGeo, tomGrey);
+            lCheekTuft.position.set(-0.34, -0.05, 0);
+            lCheekTuft.rotation.z = Math.PI / 2.2;
+            headGroup.add(lCheekTuft);
+
+            const rCheekTuft = new THREE.Mesh(cheekGeo, tomGrey);
+            rCheekTuft.position.set(0.34, -0.05, 0);
+            rCheekTuft.rotation.z = -Math.PI / 2.2;
+            headGroup.add(rCheekTuft);
+
+            // White Muzzle & Chin
+            const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.21, 24, 24), whiteMat);
+            muzzle.scale.set(1.25, 0.78, 0.95);
+            muzzle.position.set(0, -0.09, 0.24);
+            headGroup.add(muzzle);
+
+            const chin = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 20), whiteMat);
+            chin.position.set(0, -0.2, 0.21);
+            headGroup.add(chin);
+
+            // Pink Nose
+            const nose = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 16), pinkMat);
+            nose.scale.set(1.2, 0.85, 1);
+            nose.position.set(0, -0.02, 0.42);
+            headGroup.add(nose);
+
+            // Classic Large Yellow-Green Cartoon Eyes + Black Pupils
+            const eyeGeo = new THREE.SphereGeometry(0.092, 20, 20);
+            const pupilGeo = new THREE.SphereGeometry(0.045, 16, 16);
+
+            const leftEye = new THREE.Mesh(eyeGeo, eyeYellowGreen);
+            leftEye.scale.set(0.88, 1.28, 0.7);
+            leftEye.position.set(-0.11, 0.1, 0.3);
+            headGroup.add(leftEye);
+            parts.leftEye = leftEye;
+
+            const leftPupil = new THREE.Mesh(pupilGeo, blackMat);
+            leftPupil.scale.set(0.85, 1.3, 0.7);
+            leftPupil.position.set(-0.1, 0.1, 0.36);
+            headGroup.add(leftPupil);
+
+            const rightEye = new THREE.Mesh(eyeGeo, eyeYellowGreen);
+            rightEye.scale.set(0.88, 1.28, 0.7);
+            rightEye.position.set(0.11, 0.1, 0.3);
+            headGroup.add(rightEye);
+            parts.rightEye = rightEye;
+
+            const rightPupil = new THREE.Mesh(pupilGeo, blackMat);
+            rightPupil.scale.set(0.85, 1.3, 0.7);
+            rightPupil.position.set(0.1, 0.1, 0.36);
+            headGroup.add(rightPupil);
+
+            // Expressive Mischievous Eyebrows
+            const browGeo = new THREE.BoxGeometry(0.13, 0.028, 0.03);
+            const leftBrow = new THREE.Mesh(browGeo, blackMat);
+            leftBrow.position.set(-0.12, 0.23, 0.32);
+            leftBrow.rotation.z = -0.22;
+            headGroup.add(leftBrow);
+            parts.leftBrow = leftBrow;
+
+            const rightBrow = new THREE.Mesh(browGeo, blackMat);
+            rightBrow.position.set(0.12, 0.23, 0.32);
+            rightBrow.rotation.z = 0.22;
+            headGroup.add(rightBrow);
+            parts.rightBrow = rightBrow;
+
+            // Pointed Cat Ears with Pink Inner Ears
+            const earOuterGeo = new THREE.ConeGeometry(0.12, 0.3, 16);
+            const earInnerGeo = new THREE.ConeGeometry(0.07, 0.21, 16);
+
+            const leftEarGroup = new THREE.Group();
+            leftEarGroup.position.set(-0.2, 0.38, -0.02);
+            leftEarGroup.rotation.z = 0.24;
+            headGroup.add(leftEarGroup);
+            parts.leftEar = leftEarGroup;
+
+            leftEarGroup.add(new THREE.Mesh(earOuterGeo, tomGrey));
+            const lInner = new THREE.Mesh(earInnerGeo, pinkMat);
+            lInner.position.set(0, -0.02, 0.045);
+            leftEarGroup.add(lInner);
+
+            const rightEarGroup = new THREE.Group();
+            rightEarGroup.position.set(0.2, 0.38, -0.02);
+            rightEarGroup.rotation.z = -0.24;
+            headGroup.add(rightEarGroup);
+            parts.rightEar = rightEarGroup;
+
+            rightEarGroup.add(new THREE.Mesh(earOuterGeo, tomGrey));
+            const rInner = new THREE.Mesh(earInnerGeo, pinkMat);
+            rInner.position.set(0, -0.02, 0.045);
+            rightEarGroup.add(rInner);
+
+            // Whiskers (3 per side)
+            const whiskerGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.24, 8);
+            [-0.07, -0.1, -0.13].forEach((yOff, idx) => {
+                const lw = new THREE.Mesh(whiskerGeo, blackMat);
+                lw.rotation.z = Math.PI / 2 + (idx - 1) * 0.14;
+                lw.position.set(-0.25, yOff, 0.34);
+                headGroup.add(lw);
+
+                const rw = new THREE.Mesh(whiskerGeo, blackMat);
+                rw.rotation.z = Math.PI / 2 - (idx - 1) * 0.14;
+                rw.position.set(0.25, yOff, 0.34);
+                headGroup.add(rw);
+            });
+
+            // Arms with White Paws (Mischievous sneaky pose)
+            const armGeo = new THREE.CylinderGeometry(0.055, 0.06, 0.38, 16);
+            const handGeo = new THREE.SphereGeometry(0.095, 18, 18);
+
+            const leftArm = new THREE.Group();
+            leftArm.position.set(-0.34, 0.24, 0.05);
+            bodyGroup.add(leftArm);
+            parts.leftArm = leftArm;
+
+            const lArmMesh = new THREE.Mesh(armGeo, tomGrey);
+            lArmMesh.position.set(-0.08, -0.14, 0.06);
+            lArmMesh.rotation.set(-0.4, 0, 0.45);
+            leftArm.add(lArmMesh);
+
+            const lHand = new THREE.Mesh(handGeo, whiteMat);
+            lHand.position.set(-0.16, -0.28, 0.14);
+            leftArm.add(lHand);
+
+            const rightArm = new THREE.Group();
+            rightArm.position.set(0.34, 0.24, 0.05);
+            bodyGroup.add(rightArm);
+            parts.rightArm = rightArm;
+
+            const rArmMesh = new THREE.Mesh(armGeo, tomGrey);
+            rArmMesh.position.set(0.08, -0.14, 0.06);
+            rArmMesh.rotation.set(-0.4, 0, -0.45);
+            rightArm.add(rArmMesh);
+
+            const rHand = new THREE.Mesh(handGeo, whiteMat);
+            rHand.position.set(0.16, -0.28, 0.14);
+            rightArm.add(rHand);
+
+            root.userData.parts = parts;
+            root.userData.type = 'tom';
+            return root;
+        }
+
+        // --- Helper: Procedural Swiss Cheese Wedge with Holes ---
+        function createSwissCheeseWedge(scale = 1.0) {
+            const cheeseGroup = new THREE.Group();
+            const cheeseMat = mat(0xfacc15, 0.35);
+            const holeMat = mat(0xd97706, 0.6);
+
+            // Triangular wedge using a 3-sided prism
+            const wedgeGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.16, 3);
+            const wedge = new THREE.Mesh(wedgeGeo, cheeseMat);
+            wedge.scale.set(1.25, 1, 0.85);
+            wedge.castShadow = true;
+            cheeseGroup.add(wedge);
+
+            // Cheese craters/holes
+            const holePositions = [
+                [0.06, 0.082, 0.02, 0.038],
+                [-0.08, 0.082, -0.04, 0.032],
+                [0.02, 0.082, -0.09, 0.026],
+                [0.11, 0.01, 0.08, 0.035],
+                [-0.06, -0.02, 0.09, 0.03]
+            ];
+            holePositions.forEach(([x, y, z, r]) => {
+                const hole = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 12), holeMat);
+                hole.position.set(x, y, z);
+                cheeseGroup.add(hole);
+            });
+
+            cheeseGroup.scale.setScalar(scale);
+            return cheeseGroup;
+        }
+
+        // --- CHARACTER 1: ДЖЕРРИ (Jerry Mouse - Warm brown mouse holding Swiss cheese) ---
+        function buildJerryMouse() {
+            const root = new THREE.Group();
+            const parts = {};
+
+            const jerryBrown = mat(0xb45309, 0.45);
+            const tanBelly = mat(0xfde68a, 0.4);
+            const pinkMat = mat(0xf472b6, 0.4);
+            const whiteMat = mat(0xffffff, 0.25);
+            const blackMat = mat(0x0f172a, 0.2);
+
+            const bodyGroup = new THREE.Group();
+            bodyGroup.position.y = 0.56;
+            root.add(bodyGroup);
+            parts.body = bodyGroup;
+
+            // Cute Chubby Mouse Torso
+            const torso = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 32), jerryBrown);
+            torso.scale.set(0.95, 1.2, 0.9);
+            torso.castShadow = true;
+            bodyGroup.add(torso);
+
+            // Tan Belly
+            const belly = new THREE.Mesh(new THREE.SphereGeometry(0.24, 24, 24), tanBelly);
+            belly.scale.set(0.88, 1.15, 0.65);
+            belly.position.set(0, -0.03, 0.14);
+            bodyGroup.add(belly);
+
+            // Cute Mouse Feet
+            const footGeo = new THREE.SphereGeometry(0.11, 18, 18);
+            const leftLeg = new THREE.Group();
+            leftLeg.position.set(-0.13, -0.32, 0.04);
+            bodyGroup.add(leftLeg);
+            parts.leftLeg = leftLeg;
+
+            const lFoot = new THREE.Mesh(footGeo, jerryBrown);
+            lFoot.scale.set(0.95, 0.55, 1.55);
+            lFoot.position.set(0, -0.14, 0.06);
+            leftLeg.add(lFoot);
+
+            const rightLeg = new THREE.Group();
+            rightLeg.position.set(0.13, -0.32, 0.04);
+            bodyGroup.add(rightLeg);
+            parts.rightLeg = rightLeg;
+
+            const rFoot = new THREE.Mesh(footGeo, jerryBrown);
+            rFoot.scale.set(0.95, 0.55, 1.55);
+            rFoot.position.set(0, -0.14, 0.06);
+            rightLeg.add(rFoot);
+
+            // Long Thin Pink-Brown Mouse Tail
+            const tailGroup = new THREE.Group();
+            tailGroup.position.set(0, -0.26, -0.24);
+            bodyGroup.add(tailGroup);
+            parts.tail = tailGroup;
+
+            const tailCurve = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.026, 0.62, 12), pinkMat);
+            tailCurve.rotation.x = -Math.PI / 2.5;
+            tailCurve.position.set(0, 0.16, -0.26);
+            tailGroup.add(tailCurve);
+
+            // Jerry's Head
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 0.54, 0.03);
+            bodyGroup.add(headGroup);
+            parts.head = headGroup;
+
+            const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.31, 32, 32), jerryBrown);
+            headSphere.scale.set(1.04, 0.96, 1.02);
+            headSphere.castShadow = true;
+            headGroup.add(headSphere);
+
+            // Tan Muzzle
+            const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 24), tanBelly);
+            muzzle.scale.set(1.2, 0.8, 1.0);
+            muzzle.position.set(0, -0.08, 0.22);
+            headGroup.add(muzzle);
+
+            // Black Button Nose
+            const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 16), blackMat);
+            nose.position.set(0, -0.02, 0.38);
+            headGroup.add(nose);
+
+            // Big Round Mouse Ears with Pink Insides
+            const earDiscGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.045, 28);
+            const earInnerGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.05, 24);
+
+            const leftEar = new THREE.Group();
+            leftEar.position.set(-0.27, 0.25, -0.03);
+            leftEar.rotation.set(Math.PI / 2, 0.2, 0.25);
+            headGroup.add(leftEar);
+            parts.leftEar = leftEar;
+            leftEar.add(new THREE.Mesh(earDiscGeo, jerryBrown));
+            const lEarPink = new THREE.Mesh(earInnerGeo, pinkMat);
+            lEarPink.position.y = 0.008;
+            leftEar.add(lEarPink);
+
+            const rightEar = new THREE.Group();
+            rightEar.position.set(0.27, 0.25, -0.03);
+            rightEar.rotation.set(Math.PI / 2, -0.2, -0.25);
+            headGroup.add(rightEar);
+            parts.rightEar = rightEar;
+            rightEar.add(new THREE.Mesh(earDiscGeo, jerryBrown));
+            const rEarPink = new THREE.Mesh(earInnerGeo, pinkMat);
+            rEarPink.position.y = 0.008;
+            rightEar.add(rEarPink);
+
+            // Expressive Cartoon Eyes
+            const eyeGeo = new THREE.SphereGeometry(0.085, 20, 20);
+            const pupilGeo = new THREE.SphereGeometry(0.048, 16, 16);
+
+            const lEye = new THREE.Mesh(eyeGeo, whiteMat);
+            lEye.scale.set(0.85, 1.25, 0.7);
+            lEye.position.set(-0.1, 0.08, 0.27);
+            headGroup.add(lEye);
+            const lPupil = new THREE.Mesh(pupilGeo, blackMat);
+            lPupil.scale.set(0.85, 1.25, 0.7);
+            lPupil.position.set(-0.09, 0.08, 0.32);
+            headGroup.add(lPupil);
+
+            const rEye = new THREE.Mesh(eyeGeo, whiteMat);
+            rEye.scale.set(0.85, 1.25, 0.7);
+            rEye.position.set(0.1, 0.08, 0.27);
+            headGroup.add(rEye);
+            const rPupil = new THREE.Mesh(pupilGeo, blackMat);
+            rPupil.scale.set(0.85, 1.25, 0.7);
+            rPupil.position.set(0.09, 0.08, 0.32);
+            headGroup.add(rPupil);
+
+            // Whiskers
+            const whiskerGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.2, 8);
+            [-0.06, -0.1].forEach((yOff, idx) => {
+                const lw = new THREE.Mesh(whiskerGeo, blackMat);
+                lw.rotation.z = Math.PI / 2 + (idx === 0 ? -0.12 : 0.12);
+                lw.position.set(-0.22, yOff, 0.3);
+                headGroup.add(lw);
+
+                const rw = new THREE.Mesh(whiskerGeo, blackMat);
+                rw.rotation.z = Math.PI / 2 + (idx === 0 ? 0.12 : -0.12);
+                rw.position.set(0.22, yOff, 0.3);
+                headGroup.add(rw);
+            });
+
+            // Arms + Holding a Big Wedge of Swiss Cheese!
+            const armGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.28, 14);
+            const leftArm = new THREE.Group();
+            leftArm.position.set(-0.28, 0.14, 0.08);
+            bodyGroup.add(leftArm);
+            parts.leftArm = leftArm;
+
+            const lArmM = new THREE.Mesh(armGeo, jerryBrown);
+            lArmM.position.set(-0.04, -0.08, 0.1);
+            lArmM.rotation.set(-0.8, 0, 0.35);
+            leftArm.add(lArmM);
+
+            const rightArm = new THREE.Group();
+            rightArm.position.set(0.28, 0.14, 0.08);
+            bodyGroup.add(rightArm);
+            parts.rightArm = rightArm;
+
+            const rArmM = new THREE.Mesh(armGeo, jerryBrown);
+            rArmM.position.set(0.04, -0.08, 0.1);
+            rArmM.rotation.set(-0.8, 0, -0.35);
+            rightArm.add(rArmM);
+
+            // Swiss Cheese held happily in Jerry's hands
+            const cheeseProp = createSwissCheeseWedge(0.85);
+            cheeseProp.position.set(0, -0.12, 0.26);
+            cheeseProp.rotation.set(0.2, 0.4, 0);
+            rightArm.add(cheeseProp);
+            parts.prop = cheeseProp;
+
+            root.userData.parts = parts;
+            root.userData.type = 'jerry';
+            return root;
+        }
+
+        // --- CHARACTER 2: СПАЙК (Spike Bulldog - Muscular grey bulldog, spiked collar, underbite fangs) ---
+        function buildSpikeBulldog() {
+            const root = new THREE.Group();
+            const parts = {};
+
+            const spikeGrey = mat(0x78716c, 0.5);
+            const lightTan = mat(0xd6d3d1, 0.45);
+            const collarBlack = mat(0x18181b, 0.3);
+            const silverSpike = mat(0xe2e8f0, 0.2, 0.8);
+            const whiteMat = mat(0xffffff, 0.2);
+            const blackMat = mat(0x09090b, 0.2);
+            const pinkTongue = mat(0xf43f5e, 0.4);
+
+            const bodyGroup = new THREE.Group();
+            bodyGroup.position.y = 0.72;
+            root.add(bodyGroup);
+            parts.body = bodyGroup;
+
+            // Broad Muscular Bulldog Chest
+            const chest = new THREE.Mesh(new THREE.SphereGeometry(0.46, 32, 32), spikeGrey);
+            chest.scale.set(1.18, 1.15, 0.95);
+            chest.castShadow = true;
+            bodyGroup.add(chest);
+
+            const belly = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 24), lightTan);
+            belly.scale.set(1.05, 1.1, 0.65);
+            belly.position.set(0, -0.06, 0.24);
+            bodyGroup.add(belly);
+
+            // Stocky Bulldog Legs
+            const legGeo = new THREE.CylinderGeometry(0.11, 0.1, 0.38, 16);
+            const footGeo = new THREE.SphereGeometry(0.14, 18, 18);
+
+            const leftLeg = new THREE.Group();
+            leftLeg.position.set(-0.24, -0.38, 0.04);
+            bodyGroup.add(leftLeg);
+            parts.leftLeg = leftLeg;
+            const lLegM = new THREE.Mesh(legGeo, spikeGrey);
+            lLegM.position.y = -0.14;
+            leftLeg.add(lLegM);
+            const lFoot = new THREE.Mesh(footGeo, spikeGrey);
+            lFoot.scale.set(1.1, 0.6, 1.35);
+            lFoot.position.set(0, -0.3, 0.06);
+            leftLeg.add(lFoot);
+
+            const rightLeg = new THREE.Group();
+            rightLeg.position.set(0.24, -0.38, 0.04);
+            bodyGroup.add(rightLeg);
+            parts.rightLeg = rightLeg;
+            const rLegM = new THREE.Mesh(legGeo, spikeGrey);
+            rLegM.position.y = -0.14;
+            rightLeg.add(rLegM);
+            const rFoot = new THREE.Mesh(footGeo, spikeGrey);
+            rFoot.scale.set(1.1, 0.6, 1.35);
+            rFoot.position.set(0, -0.3, 0.06);
+            rightLeg.add(rFoot);
+
+            // Short Stubby Bulldog Tail
+            const tailGroup = new THREE.Group();
+            tailGroup.position.set(0, -0.24, -0.4);
+            bodyGroup.add(tailGroup);
+            parts.tail = tailGroup;
+            const stubTail = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 14), spikeGrey);
+            stubTail.rotation.x = -Math.PI / 3;
+            stubTail.position.set(0, 0.06, -0.08);
+            tailGroup.add(stubTail);
+
+            // Spiked Black Collar with Silver Studs
+            const collar = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 16, 32), collarBlack);
+            collar.rotation.x = Math.PI / 2;
+            collar.position.set(0, 0.44, 0.03);
+            bodyGroup.add(collar);
+
+            for (let i = 0; i < 8; i++) {
+                const angle = (i / 8) * Math.PI * 2;
+                const stud = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.09, 10), silverSpike);
+                stud.position.set(Math.cos(angle) * 0.39, 0.44, Math.sin(angle) * 0.39 + 0.03);
+                stud.rotation.z = -Math.cos(angle) * (Math.PI / 2);
+                stud.rotation.x = Math.sin(angle) * (Math.PI / 2);
+                bodyGroup.add(stud);
+            }
+
+            // Spike's Massive Head with Heavy Jowls & Underbite Fangs
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 0.72, 0.06);
+            bodyGroup.add(headGroup);
+            parts.head = headGroup;
+
+            const skull = new THREE.Mesh(new THREE.SphereGeometry(0.35, 32, 32), spikeGrey);
+            skull.scale.set(1.12, 0.96, 1.0);
+            skull.castShadow = true;
+            headGroup.add(skull);
+
+            // Heavy Bulldog Jowls (Lower Jaw)
+            const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 24), lightTan);
+            jaw.scale.set(1.32, 0.65, 1.05);
+            jaw.position.set(0, -0.14, 0.22);
+            headGroup.add(jaw);
+
+            // Underbite Lower Fangs (Two prominent white fangs sticking up!)
+            const fangGeo = new THREE.ConeGeometry(0.032, 0.11, 12);
+            const leftFang = new THREE.Mesh(fangGeo, whiteMat);
+            leftFang.position.set(-0.13, -0.02, 0.44);
+            leftFang.rotation.z = 0.12;
+            headGroup.add(leftFang);
+
+            const rightFang = new THREE.Mesh(fangGeo, whiteMat);
+            rightFang.position.set(0.13, -0.02, 0.44);
+            rightFang.rotation.z = -0.12;
+            headGroup.add(rightFang);
+
+            // Big Black Bulldog Nose
+            const nose = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 16), blackMat);
+            nose.scale.set(1.3, 0.85, 1);
+            nose.position.set(0, 0.01, 0.42);
+            headGroup.add(nose);
+
+            // Grumpy Eyes & Heavy Brow
+            const eyeGeo = new THREE.SphereGeometry(0.072, 16, 16);
+            const pupilGeo = new THREE.SphereGeometry(0.04, 14, 14);
+
+            const lEye = new THREE.Mesh(eyeGeo, whiteMat);
+            lEye.position.set(-0.13, 0.13, 0.31);
+            headGroup.add(lEye);
+            const lPupil = new THREE.Mesh(pupilGeo, blackMat);
+            lPupil.position.set(-0.13, 0.13, 0.37);
+            headGroup.add(lPupil);
+
+            const rEye = new THREE.Mesh(eyeGeo, whiteMat);
+            rEye.position.set(0.13, 0.13, 0.31);
+            headGroup.add(rEye);
+            const rPupil = new THREE.Mesh(pupilGeo, blackMat);
+            rPupil.position.set(0.13, 0.13, 0.37);
+            headGroup.add(rPupil);
+
+            // Heavy Grumpy Brow Ridge
+            const brow = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.055, 0.09), spikeGrey);
+            brow.position.set(0, 0.2, 0.32);
+            headGroup.add(brow);
+
+            // Floppy Bulldog Ears
+            const earGeo = new THREE.BoxGeometry(0.14, 0.18, 0.05);
+            const leftEar = new THREE.Group();
+            leftEar.position.set(-0.34, 0.26, 0);
+            leftEar.rotation.z = 0.45;
+            headGroup.add(leftEar);
+            parts.leftEar = leftEar;
+            leftEar.add(new THREE.Mesh(earGeo, spikeGrey));
+
+            const rightEar = new THREE.Group();
+            rightEar.position.set(0.34, 0.26, 0);
+            rightEar.rotation.z = -0.45;
+            headGroup.add(rightEar);
+            parts.rightEar = rightEar;
+            rightEar.add(new THREE.Mesh(earGeo, spikeGrey));
+
+            // Muscular Arms
+            const armGeo = new THREE.CylinderGeometry(0.11, 0.095, 0.45, 16);
+            const fistGeo = new THREE.SphereGeometry(0.13, 18, 18);
+
+            const leftArm = new THREE.Group();
+            leftArm.position.set(-0.52, 0.22, 0.04);
+            bodyGroup.add(leftArm);
+            parts.leftArm = leftArm;
+            const lArmM = new THREE.Mesh(armGeo, spikeGrey);
+            lArmM.position.set(-0.06, -0.18, 0.04);
+            lArmM.rotation.z = 0.22;
+            leftArm.add(lArmM);
+            const lFist = new THREE.Mesh(fistGeo, spikeGrey);
+            lFist.position.set(-0.11, -0.38, 0.08);
+            leftArm.add(lFist);
+
+            const rightArm = new THREE.Group();
+            rightArm.position.set(0.52, 0.22, 0.04);
+            bodyGroup.add(rightArm);
+            parts.rightArm = rightArm;
+            const rArmM = new THREE.Mesh(armGeo, spikeGrey);
+            rArmM.position.set(0.06, -0.18, 0.04);
+            rArmM.rotation.z = -0.22;
+            rightArm.add(rArmM);
+            const rFist = new THREE.Mesh(fistGeo, spikeGrey);
+            rFist.position.set(0.11, -0.38, 0.08);
+            rightArm.add(rFist);
+
+            root.userData.parts = parts;
+            root.userData.type = 'spike';
+            return root;
+        }
+
+        // --- CHARACTER 3: КЛАССИКАЛЫҚ СЦЕНА (Қуғын-сүргін / Mouse Hole, Giant Cheese, Mousetrap, Mallet & TNT) ---
+        function buildClassicChaseScene() {
+            const root = new THREE.Group();
+            const parts = {};
+
+            const wallCream = mat(0xfef3c7, 0.6);
+            const woodBrown = mat(0x92400e, 0.55);
+            const darkHole = mat(0x1c1917, 0.9);
+            const trapWood = mat(0xd97706, 0.5);
+            const metalSilver = mat(0xcbd5e1, 0.25, 0.8);
+            const redTNT = mat(0xef4444, 0.35);
+            const whiteMat = mat(0xffffff, 0.3);
+
+            const sceneGroup = new THREE.Group();
+            root.add(sceneGroup);
+            parts.body = sceneGroup;
+
+            // 1. Classic Cartoon Wall Section & Baseboard with Arched Mouse Hole
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.15, 0.14), wallCream);
+            wall.position.set(0, 0.58, -0.45);
+            wall.castShadow = true;
+            wall.receiveShadow = true;
+            sceneGroup.add(wall);
+
+            const baseboard = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.22, 0.18), woodBrown);
+            baseboard.position.set(0, 0.11, -0.44);
+            sceneGroup.add(baseboard);
+
+            // Arched Mouse Hole Frame & Dark Interior
+            const archFrame = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28, 0.28, 0.19, 24, 1, false, 0, Math.PI),
+                woodBrown
+            );
+            archFrame.rotation.set(Math.PI / 2, 0, 0);
+            archFrame.position.set(0, 0.22, -0.43);
+            sceneGroup.add(archFrame);
+
+            const archHole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.22, 0.22, 0.2, 24, 1, false, 0, Math.PI),
+                darkHole
+            );
+            archHole.rotation.set(Math.PI / 2, 0, 0);
+            archHole.position.set(0, 0.21, -0.42);
+            sceneGroup.add(archHole);
+
+            const holeBase = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.22, 0.2), darkHole);
+            holeBase.position.set(0, 0.11, -0.42);
+            sceneGroup.add(holeBase);
+
+            // 2. Giant Swiss Cheese Wedge right outside the Mouse Hole
+            const bigCheese = createSwissCheeseWedge(1.55);
+            bigCheese.position.set(-0.34, 0.13, 0.08);
+            bigCheese.rotation.y = 0.5;
+            sceneGroup.add(bigCheese);
+            parts.cheese = bigCheese;
+
+            // 3. Classic Wooden Spring Mousetrap
+            const trapGroup = new THREE.Group();
+            trapGroup.position.set(0.36, 0.03, 0.16);
+            trapGroup.rotation.y = -0.45;
+            sceneGroup.add(trapGroup);
+            parts.trap = trapGroup;
+
+            const trapBoard = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.56), trapWood);
+            trapBoard.castShadow = true;
+            trapGroup.add(trapBoard);
+
+            // Metal Snap Bar
+            const snapBar = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 8, 20, Math.PI), metalSilver);
+            snapBar.position.set(0, 0.04, -0.05);
+            snapBar.rotation.x = 0.45;
+            trapGroup.add(snapBar);
+            parts.snapBar = snapBar;
+
+            // Cheese bait on trap
+            const bait = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.08), mat(0xfacc15));
+            bait.position.set(0, 0.045, 0.14);
+            trapGroup.add(bait);
+
+            // 4. Giant Cartoon Wooden Mallet & TNT Stick Prop
+            const malletGroup = new THREE.Group();
+            malletGroup.position.set(0.46, 0.42, -0.18);
+            malletGroup.rotation.z = 0.35;
+            sceneGroup.add(malletGroup);
+            parts.mallet = malletGroup;
+
+            const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.75, 14), trapWood);
+            malletGroup.add(handle);
+
+            const malletHead = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.42, 20), woodBrown);
+            malletHead.rotation.z = Math.PI / 2;
+            malletHead.position.y = 0.34;
+            malletHead.castShadow = true;
+            malletGroup.add(malletHead);
+
+            // Cartoon Red TNT Bundle
+            const tntGroup = new THREE.Group();
+            tntGroup.position.set(-0.48, 0.24, -0.2);
+            tntGroup.rotation.z = -0.25;
+            sceneGroup.add(tntGroup);
+            parts.tnt = tntGroup;
+
+            const tntStick = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.42, 18), redTNT);
+            tntStick.castShadow = true;
+            tntGroup.add(tntStick);
+
+            const tntBand = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.12, 18), whiteMat);
+            tntGroup.add(tntBand);
+
+            const fuse = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.14, 8), blackMat);
+            fuse.position.y = 0.26;
+            tntGroup.add(fuse);
+
+            root.userData.parts = parts;
+            root.userData.type = 'scene';
+            return root;
+        }
+
+        /**
+         * ============================================================================
+         * 6. CHARACTER SELECTION, CAMERA CONTROLS & ANIMATION TRIGGERS
+         * ============================================================================
+         */
+        function buildCharacterByIndex(index) {
+            switch (index) {
+                case 0: return buildTomCat();
+                case 1: return buildJerryMouse();
+                case 2: return buildSpikeBulldog();
+                case 3: return buildClassicChaseScene();
+                default: return buildTomCat();
+            }
+        }
+
+        function selectCharacter(index, silent = false) {
+            currentCharacterIndex = index;
+            const meta = CHARACTERS[index];
+
+            const badge = document.getElementById('header-badge');
+            badge.textContent = meta.badge;
+            badge.className = `w-10 h-10 sm:w-11 sm:h-11 rounded-2xl ${meta.badgeBg} text-white flex items-center justify-center text-xl shadow-md shrink-0`;
+            document.getElementById('char-title').textContent = meta.name;
+            document.getElementById('char-desc').textContent = meta.desc;
+
+            document.querySelectorAll('.char-card').forEach((card, idx) => {
+                if (idx === index) {
+                    card.classList.remove('border-transparent', 'bg-white/90', 'shadow-sm');
+                    card.classList.add('border-amber-500', 'bg-white', 'shadow-md');
+                } else {
+                    card.classList.remove('border-amber-500', 'bg-white', 'shadow-md');
+                    card.classList.add('border-transparent', 'bg-white/90', 'shadow-sm');
+                }
+            });
+
+            if (currentModelObj) {
+                characterContainer.remove(currentModelObj);
+            }
+            currentModelObj = buildCharacterByIndex(index);
+            characterContainer.add(currentModelObj);
+
+            // Play a lively jump on character switch
+            activeAction = 'jump';
+            actionTimer = 0;
+
+            if (!silent) {
+                playCartoonSound('select');
+                showToast(meta.badge, `${meta.name} таңдалды`);
+            }
+        }
+
+        function triggerAction(actionType) {
+            activeAction = actionType;
+            actionTimer = 0;
+            playCartoonSound(actionType);
+        }
+
+        function updateModelScale(val) {
+            modelBaseScale = parseFloat(val);
+            document.getElementById('scale-value').textContent = modelBaseScale.toFixed(1) + 'x';
+            characterContainer.scale.setScalar(modelBaseScale);
+        }
+
+        function toggleAutoRotate() {
+            controls.autoRotate = !controls.autoRotate;
+            controls.autoRotateSpeed = 2.5;
+            const btn = document.getElementById('btn-autorotate');
+            if (controls.autoRotate) {
+                btn.classList.add('border-amber-400', 'bg-amber-50', 'text-amber-800');
+                showToast('🔄', 'Авто-айналу қосылды');
+            } else {
+                btn.classList.remove('border-amber-400', 'bg-amber-50', 'text-amber-800');
+                showToast('⏹️', 'Авто-айналу тоқтатылды');
+            }
+        }
+
+        function resetCameraView() {
+            if (isARMode) {
+                resetARPosition();
+                return;
+            }
+            camera.position.set(0, 1.45, 3.9);
+            controls.target.set(0, 0.9, 0);
+            controls.update();
+            playCartoonSound('select');
+            showToast('🎯', 'Көрініс бастапқы қалыпқа келтірілді');
+        }
+
+        /**
+         * ============================================================================
+         * 7. UNIVERSAL WEBAR ENGINE (Android WebXR + iOS Safari Camera AR Fallback)
+         * ============================================================================
+         */
+        let cameraStream = null;
+
+        async function toggleARMode() {
+            if (isARMode) {
+                exitARMode();
+            } else {
+                await enterARMode();
+            }
+        }
+
+        async function enterARMode() {
+            playCartoonSound('ar');
+
+            // 1. Try Native WebXR immersive-ar first (Android Chrome / XR headsets)
+            if (navigator.xr) {
+                try {
+                    const supported = await navigator.xr.isSessionSupported('immersive-ar');
+                    if (supported) {
+                        xrSession = await navigator.xr.requestSession('immersive-ar', {
+                            requiredFeatures: ['hit-test'],
+                            optionalFeatures: ['dom-overlay'],
+                            domOverlay: { root: document.getElementById('ui-layer') }
+                        });
+
+                        arType = 'webxr';
+                        isARMode = true;
+                        scene.background = null;
+                        studioGroup.visible = false;
+                        controls.enabled = false;
+
+                        renderer.xr.setReferenceSpaceType('local');
+                        await renderer.xr.setSession(xrSession);
+
+                        xrSession.addEventListener('end', () => exitARMode());
+
+                        updateARUI(true, 'Камераны еденге немесе үстелге бағыттаңыз');
+                        document.getElementById('btn-webxr-place').classList.remove('hidden');
+                        showToast('📱', 'WebAR режимі іске қосылды!');
+                        return;
+                    }
+                } catch (err) {
+                    console.log('WebXR fallback to live camera:', err);
+                }
+            }
+
+            // 2. Universal Rear Camera Video + Transparent 3D Canvas (Works on iOS Safari & all phones)
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error('Камера қолжетімсіз');
+                }
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+
+                const videoEl = document.getElementById('ar-video-feed');
+                videoEl.srcObject = cameraStream;
+                videoEl.style.display = 'block';
+                await videoEl.play();
+
+                arType = 'camera-fallback';
+                isARMode = true;
+                scene.background = null;
+                studioGroup.visible = false;
+                controls.enabled = false;
+
+                camera.position.set(0, 1.3, 4.0);
+                camera.lookAt(0, 0.75, 0);
+                characterContainer.position.set(0, -0.2, 0);
+
+                updateARUI(true, 'Саусақпен кейіпкерді жылжытыңыз немесе үлкейтіңіз');
+                document.getElementById('btn-webxr-place').classList.add('hidden');
+                showToast('📷', 'Камера AR режимі қосылды!');
+            } catch (camErr) {
+                showToast('⚠️', 'Камераға рұқсат берілмеді немесе камера табылмады');
+            }
+        }
+
+        function exitARMode() {
+            if (xrSession) {
+                try { xrSession.end(); } catch (e) {}
+                xrSession = null;
+            }
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(t => t.stop());
+                cameraStream = null;
+            }
+
+            const videoEl = document.getElementById('ar-video-feed');
+            videoEl.style.display = 'none';
+            videoEl.srcObject = null;
+
+            isARMode = false;
+            arType = 'none';
+            xrReticle.visible = false;
+            xrHitTestSource = null;
+            xrHitTestSourceRequested = false;
+
+            scene.background = new THREE.Color(0xfffbeb);
+            studioGroup.visible = true;
+            controls.enabled = true;
+            characterContainer.position.set(0, 0, 0);
+            characterContainer.rotation.set(0, 0, 0);
+            camera.position.set(0, 1.45, 3.9);
+            controls.target.set(0, 0.9, 0);
+
+            updateARUI(false);
+            showToast('🏠', '3D Студия режиміне оралдыңыз');
+        }
+
+        function updateARUI(active, guideText = '') {
+            const arBtn = document.getElementById('btn-ar-toggle');
+            const arBtnText = document.getElementById('ar-btn-text');
+            const banner = document.getElementById('ar-guide-banner');
+
+            if (active) {
+                arBtn.classList.remove('from-amber-500', 'to-orange-600');
+                arBtn.classList.add('from-rose-500', 'to-red-600');
+                arBtnText.textContent = 'AR Шығу';
+                banner.classList.remove('hidden');
+                document.getElementById('ar-guide-text').textContent = guideText;
+            } else {
+                arBtn.classList.remove('from-rose-500', 'to-red-600');
+                arBtn.classList.add('from-amber-500', 'to-orange-600');
+                arBtnText.textContent = 'AR Камера';
+                banner.classList.add('hidden');
+            }
+        }
+
+        function placeAtReticle() {
+            if (arType === 'webxr' && xrReticle.visible) {
+                characterContainer.position.setFromMatrixPosition(xrReticle.matrix);
+                playCartoonSound('jump');
+                showToast('📍', 'Кейіпкер бетке орналастырылды!');
+            }
+        }
+
+        function resetARPosition() {
+            if (arType === 'camera-fallback') {
+                characterContainer.position.set(0, -0.2, 0);
+                characterContainer.rotation.set(0, 0, 0);
+                updateModelScale(1.0);
+                document.getElementById('scale-slider').value = 1.0;
+                playCartoonSound('select');
+            } else if (arType === 'webxr' && xrReticle.visible) {
+                placeAtReticle();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 8. TOUCH & MOUSE GESTURES FOR CAMERA-FALLBACK AR (Drag & Pinch-Zoom)
+         * ============================================================================
+         */
+        function setupFallbackARGestures(domElement) {
+            domElement.addEventListener('touchstart', (e) => {
+                if (arType !== 'camera-fallback') return;
+                if (e.touches.length === 1) {
+                    isDraggingAR = true;
+                    prevTouchX = e.touches[0].clientX;
+                    prevTouchY = e.touches[0].clientY;
+                } else if (e.touches.length === 2) {
+                    isDraggingAR = false;
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    initialPinchDist = Math.hypot(dx, dy);
+                    initialPinchScale = modelBaseScale;
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchmove', (e) => {
+                if (arType !== 'camera-fallback') return;
+                if (e.touches.length === 1 && isDraggingAR) {
+                    const dx = (e.touches[0].clientX - prevTouchX) / window.innerWidth;
+                    const dy = (e.touches[0].clientY - prevTouchY) / window.innerHeight;
+                    characterContainer.position.x += dx * 3.4;
+                    characterContainer.position.y -= dy * 3.4;
+                    prevTouchX = e.touches[0].clientX;
+                    prevTouchY = e.touches[0].clientY;
+                } else if (e.touches.length === 2 && initialPinchDist > 0) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const dist = Math.hypot(dx, dy);
+                    const newScale = Math.min(1.8, Math.max(0.5, initialPinchScale * (dist / initialPinchDist)));
+                    document.getElementById('scale-slider').value = newScale;
+                    updateModelScale(newScale);
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchend', () => { isDraggingAR = false; });
+
+            domElement.addEventListener('mousedown', (e) => {
+                if (arType !== 'camera-fallback') return;
+                isDraggingAR = true;
+                prevTouchX = e.clientX;
+                prevTouchY = e.clientY;
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (arType !== 'camera-fallback' || !isDraggingAR) return;
+                const dx = (e.clientX - prevTouchX) / window.innerWidth;
+                const dy = (e.clientY - prevTouchY) / window.innerHeight;
+                characterContainer.position.x += dx * 3.4;
+                characterContainer.position.y -= dy * 3.4;
+                prevTouchX = e.clientX;
+                prevTouchY = e.clientY;
+            });
+            window.addEventListener('mouseup', () => { isDraggingAR = false; });
+        }
+
+        /**
+         * ============================================================================
+         * 9. CLASSIC CARTOON SQUASH-AND-STRETCH ANIMATION CONTROLLER
+         * ============================================================================
+         */
+        function animateCharacter(elapsed, delta) {
+            if (!currentModelObj || !currentModelObj.userData.parts) return;
+            const p = currentModelObj.userData.parts;
+            const charType = currentModelObj.userData.type;
+
+            if (activeAction !== 'idle') {
+                actionTimer += delta;
+                if (actionTimer > 2.4) {
+                    activeAction = 'idle';
+                    actionTimer = 0;
+                }
+            }
+
+            // Reset default transforms
+            const baseY = charType === 'jerry' ? 0.56 : (charType === 'scene' ? 0 : 0.72);
+            if (p.body) {
+                p.body.scale.set(1, 1, 1);
+                p.body.rotation.set(0, 0, 0);
+                p.body.position.set(0, baseY + (charType === 'scene' ? 0 : Math.sin(elapsed * 3.0) * 0.025), 0);
+            }
+            if (p.head) {
+                p.head.rotation.set(0, Math.sin(elapsed * 1.4) * 0.08, Math.sin(elapsed * 2.1) * 0.04);
+                p.head.scale.set(1, 1, 1);
+            }
+            if (p.leftArm) p.leftArm.rotation.set(0, 0, Math.sin(elapsed * 2.5) * 0.07);
+            if (p.rightArm) p.rightArm.rotation.set(0, 0, -Math.sin(elapsed * 2.5) * 0.07);
+            if (p.leftLeg) p.leftLeg.rotation.set(0, 0, 0);
+            if (p.rightLeg) p.rightLeg.rotation.set(0, 0, 0);
+            if (p.tail) p.tail.rotation.y = Math.sin(elapsed * 5.2) * 0.38;
+            if (p.leftEye) p.leftEye.scale.set(0.88, 1.28, 0.7);
+            if (p.rightEye) p.rightEye.scale.set(0.88, 1.28, 0.7);
+
+            // --- ACTION 1: Қуалау / Жүгіру (Cartoon Chase Run Cycle) ---
+            if (activeAction === 'run') {
+                const cycle = actionTimer * 16;
+                if (charType === 'scene') {
+                    // Scene props shake & bounce in chase frenzy
+                    if (p.mallet) p.mallet.rotation.z = Math.sin(cycle) * 0.75;
+                    if (p.cheese) p.cheese.position.y = 0.13 + Math.abs(Math.sin(cycle)) * 0.18;
+                    if (p.tnt) p.tnt.rotation.z = Math.cos(cycle) * 0.35;
+                } else {
+                    if (p.body) {
+                        p.body.rotation.x = 0.22; // Lean forward in chase!
+                        p.body.position.y = baseY + Math.abs(Math.sin(cycle)) * 0.12;
+                        p.body.scale.set(0.95, 1.06, 0.95);
+                    }
+                    if (p.leftLeg) p.leftLeg.rotation.x = Math.sin(cycle) * 0.85;
+                    if (p.rightLeg) p.rightLeg.rotation.x = -Math.sin(cycle) * 0.85;
+                    if (p.leftArm) p.leftArm.rotation.x = -Math.sin(cycle) * 0.9;
+                    if (p.rightArm) p.rightArm.rotation.x = Math.sin(cycle) * 0.9;
+                    if (p.tail) p.tail.rotation.y = Math.sin(cycle * 1.4) * 0.7;
+                }
+            }
+
+            // --- ACTION 2: Секіру (Squash-and-Stretch Cartoon Jump) ---
+            else if (activeAction === 'jump') {
+                const progress = (actionTimer / 2.4) * Math.PI * 2;
+                const jumpSin = Math.sin(progress);
+                const height = Math.max(0, jumpSin);
+
+                if (p.body) {
+                    p.body.position.y = baseY + height * 0.52;
+                    // Stretch when rising, squash on landing
+                    if (jumpSin > 0) {
+                        p.body.scale.set(0.9, 1.14, 0.9);
+                    } else {
+                        p.body.scale.set(1.14, 0.86, 1.14);
+                    }
+                }
+                if (p.leftArm) p.leftArm.rotation.z = -1.9 * height;
+                if (p.rightArm) p.rightArm.rotation.z = 1.9 * height;
+            }
+
+            // --- ACTION 3: Күлкілі би (Funny Cartoon Dance Wiggle) ---
+            else if (activeAction === 'dance') {
+                const beat = actionTimer * 11;
+                if (p.body) {
+                    p.body.rotation.z = Math.sin(beat) * 0.24;
+                    p.body.rotation.y = Math.sin(beat * 0.5) * 0.65;
+                    p.body.position.y = baseY + Math.abs(Math.cos(beat)) * 0.1;
+                }
+                if (p.leftArm) p.leftArm.rotation.z = -1.3 + Math.sin(beat) * 0.7;
+                if (p.rightArm) p.rightArm.rotation.z = 1.3 - Math.sin(beat) * 0.7;
+                if (p.head) p.head.rotation.z = -Math.sin(beat) * 0.3;
+            }
+
+            // --- ACTION 4: Әрекет / Қулық (Character-Specific Classic Cartoon Gag!) ---
+            else if (activeAction === 'gag') {
+                const t = actionTimer * 12;
+                if (charType === 'tom') {
+                    // Tom classic shocked leap with eyes popping out!
+                    const shock = Math.sin(Math.min(1, actionTimer / 0.4) * Math.PI);
+                    if (p.body) {
+                        p.body.position.y = baseY + Math.abs(Math.sin(t)) * 0.22;
+                        p.body.scale.set(0.88, 1.18, 0.88);
+                    }
+                    if (p.leftEye) p.leftEye.scale.set(1.35, 1.85, 1.3);
+                    if (p.rightEye) p.rightEye.scale.set(1.35, 1.85, 1.3);
+                    if (p.leftArm) p.leftArm.rotation.z = -2.3;
+                    if (p.rightArm) p.rightArm.rotation.z = 2.3;
+                } else if (charType === 'jerry') {
+                    // Jerry happily waves the Swiss cheese and spins in triumph!
+                    if (p.body) {
+                        p.body.rotation.y = (actionTimer / 2.4) * Math.PI * 4;
+                        p.body.position.y = baseY + Math.abs(Math.sin(t)) * 0.14;
+                    }
+                    if (p.rightArm) p.rightArm.rotation.z = 1.4 + Math.sin(t) * 0.4;
+                } else if (charType === 'spike') {
+                    // Spike fierce bark & muscle flex!
+                    if (p.body) {
+                        p.body.scale.set(1.16, 1.06, 1.12);
+                        p.body.position.y = baseY + Math.abs(Math.sin(t * 0.8)) * 0.1;
+                    }
+                    if (p.leftArm) p.leftArm.rotation.z = -1.1;
+                    if (p.rightArm) p.rightArm.rotation.z = 1.1;
+                    if (p.head) p.head.rotation.x = -0.25 + Math.sin(t * 1.5) * 0.2;
+                } else if (charType === 'scene') {
+                    // Classic Cartoon Slapstick: Mallet slams down, mousetrap snaps, cheese spins!
+                    if (p.mallet) p.mallet.rotation.z = Math.sin(t) * 1.25;
+                    if (p.snapBar) p.snapBar.rotation.x = Math.abs(Math.sin(t * 2)) * 2.6;
+                    if (p.cheese) p.cheese.rotation.y += delta * 6;
+                }
+            }
+        }
+
+        function renderLoop(timestamp, frame) {
+            const delta = clock.getDelta();
+            const elapsed = clock.getElapsedTime();
+
+            // WebXR Surface Hit-Test Reticle
+            if (frame && arType === 'webxr') {
+                const referenceSpace = renderer.xr.getReferenceSpace();
+                const session = renderer.xr.getSession();
+
+                if (!xrHitTestSourceRequested) {
+                    session.requestReferenceSpace('viewer').then((viewerSpace) => {
+                        session.requestHitTestSource({ space: viewerSpace }).then((source) => {
+                            xrHitTestSource = source;
+                        });
+                    });
+                    xrHitTestSourceRequested = true;
+                }
+
+                if (xrHitTestSource) {
+                    const hitTestResults = frame.getHitTestResults(xrHitTestSource);
+                    if (hitTestResults.length > 0) {
+                        const hit = hitTestResults[0];
+                        xrReticle.visible = true;
+                        xrReticle.matrix.fromArray(hit.getPose(referenceSpace).transform.matrix);
+                    } else {
+                        xrReticle.visible = false;
+                    }
+                }
+            }
+
+            if (controls.enabled) {
+                controls.update();
+            }
+
+            animateCharacter(elapsed, delta);
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.onload = function () {
+            initThreeJS();
+        };
+    </script>
+</body>
+</html>
